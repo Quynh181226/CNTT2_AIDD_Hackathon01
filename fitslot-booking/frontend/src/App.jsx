@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cancelBooking, checkInBooking, createBooking, fetchBooking, fetchBookings, fetchHealth, fetchMonthlyReport, fetchTrainers, markNoShow, rescheduleBooking } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
-  trainerId: "1",
+  trainerId: "",
   memberName: "",
-  sessionDate: "2026-12-24",
+  sessionDate: null,
   startTime: "09:00",
 };
 
@@ -23,17 +23,25 @@ const CATEGORY_LABELS = {
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} VND`;
 
 export default function App() {
-  const [today, setToday] = useState("...");
+  const [today, setToday] = useState("");
   const [trainers, setTrainers] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", category: "" });
   const [banner, setBanner] = useState(null);
   const [detail, setDetail] = useState(null);
+  const detailPanel = useRef(null);
   const [reschedule, setReschedule] = useState({ newDate: "", newStartTime: "" });
   const [cancelledBy, setCancelledBy] = useState("MEMBER");
-  const [reportMonth, setReportMonth] = useState("2026-12");
+  const [reportMonth, setReportMonth] = useState(null);
   const [report, setReport] = useState(null);
+  const trainerId = form.trainerId || trainers[0]?.id || "";
+  const sessionDate = form.sessionDate ?? today;
+  const selectedMonth = reportMonth ?? today.slice(0, 7);
+
+  useEffect(() => {
+    detailPanel.current?.scrollIntoView({ block: "nearest" });
+  }, [detail]);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -55,7 +63,7 @@ export default function App() {
   async function handleCreate(event) {
     event.preventDefault();
     try {
-      const data = await createBooking({ ...form, trainerId: Number(form.trainerId) });
+      const data = await createBooking({ ...form, sessionDate, trainerId: Number(trainerId) });
       setBanner({ type: "ok", text: `Đã đặt buổi #${data.booking.id}` });
       setForm(INITIAL_FORM);
       await refreshList();
@@ -95,7 +103,7 @@ export default function App() {
   async function loadReport(event) {
     event.preventDefault();
     try {
-      setReport(await fetchMonthlyReport(reportMonth));
+      setReport(await fetchMonthlyReport(selectedMonth));
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -106,12 +114,12 @@ export default function App() {
       <h1>FitSlot</h1>
       <div className="meta">Quản lý đặt buổi tập với huấn luyện viên · Ngày hệ thống: {today}</div>
 
-      {banner && <div className={`banner ${banner.type}`}>{banner.text}</div>}
+      {banner && <div role="status" className={`banner ${banner.type}`}>{banner.text}</div>}
 
       <div className="card">
         <h3>Đặt buổi tập</h3>
         <form className="form-grid" onSubmit={handleCreate}>
-          <select value={form.trainerId} onChange={(e) => setForm({ ...form, trainerId: e.target.value })}>
+          <select aria-label="Huấn luyện viên" required value={trainerId} onChange={(e) => setForm({ ...form, trainerId: e.target.value })}>
             {trainers.map((trainer) => (
               <option key={trainer.id} value={trainer.id}>
                 {trainer.name} - {CATEGORY_LABELS[trainer.category]} ({money(trainer.sessionPrice)}, {trainer.sessionMinutes} phút)
@@ -125,7 +133,7 @@ export default function App() {
           />
           <span />
           <label>
-            Ngày tập <input type="date" value={form.sessionDate} onChange={(e) => setForm({ ...form, sessionDate: e.target.value })} />
+            Ngày tập <input required type="date" min={today} value={sessionDate} onChange={(e) => setForm({ ...form, sessionDate: e.target.value })} />
           </label>
           <label>
             Giờ bắt đầu <input type="time" step="1800" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
@@ -136,7 +144,7 @@ export default function App() {
 
       <div className="card">
         <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
+          <select aria-label="Trạng thái" value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
@@ -177,7 +185,7 @@ export default function App() {
         </table>
       </div>
 
-      {detail && <div className="card">
+      {detail && <div className="card" ref={detailPanel}>
         <div className="section-heading"><h3>Buổi #{detail.booking.id}: {detail.booking.memberName}</h3><button className="secondary" onClick={() => setDetail(null)}>Đóng</button></div>
         <p>{detail.booking.sessionDate} · {detail.booking.startTime}–{detail.booking.endTime} · {STATUS_LABELS[detail.booking.status]}</p>
         <p>Giá {money(detail.booking.price)} · Phí đổi lịch {money(detail.booking.rescheduleFee)} · Phí huỷ {money(detail.booking.cancelFee)} · Hoàn {money(detail.booking.refundAmount)}</p>
@@ -203,7 +211,7 @@ export default function App() {
       <div className="card">
         <h3>Báo cáo theo tháng</h3>
         <form className="inline-form" onSubmit={loadReport}>
-          <label>Tháng <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} /></label>
+          <label>Tháng <input type="month" value={selectedMonth} onChange={(e) => setReportMonth(e.target.value)} /></label>
           <button type="submit">Xem báo cáo</button>
         </form>
         {report && <><p>Tháng {report.month}</p><table><thead><tr><th>Loại lớp</th><th>Đã tập</th><th>Đã huỷ</th><th>Doanh thu</th></tr></thead><tbody>

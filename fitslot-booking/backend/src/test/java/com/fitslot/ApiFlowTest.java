@@ -77,7 +77,8 @@ class ApiFlowTest {
         .andExpect(jsonPath("$.bookings[1].id").value(later.getId()));
     mvc.perform(get("/api/bookings").param("category", "INVALID"))
         .andExpect(status().isBadRequest());
-    mvc.perform(post("/api/bookings/{id}/check-in", today.getId()))
+    mvc.perform(post("/api/bookings/{id}/check-in", today.getId())
+        .header("Origin", "http://127.0.0.1:5173"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.booking.status").value("CHECKED_IN"));
     mvc.perform(post("/api/bookings/{id}/check-in", later.getId()))
         .andExpect(status().isConflict());
